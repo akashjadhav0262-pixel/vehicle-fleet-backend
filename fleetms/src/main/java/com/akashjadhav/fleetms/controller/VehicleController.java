@@ -1,12 +1,16 @@
 package com.akashjadhav.fleetms.controller;
 
 import com.akashjadhav.fleetms.dto.VehicleRequest;
+import com.akashjadhav.fleetms.dto.VehicleResponse;
+import com.akashjadhav.fleetms.model.User;
 import com.akashjadhav.fleetms.model.Vehicle;
 import com.akashjadhav.fleetms.model.VehicleCategory;
 import com.akashjadhav.fleetms.model.VehicleStatus;
 import com.akashjadhav.fleetms.service.VehicleService;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,27 +26,73 @@ public class VehicleController {
     }
 
     @PostMapping
-    public ResponseEntity<Vehicle> addVehicle(@RequestBody VehicleRequest request) {
-        return new ResponseEntity<>(vehicleService.addVehicle(request), HttpStatus.CREATED);
+    public ResponseEntity<VehicleResponse> addVehicle(
+            @RequestBody VehicleRequest request,
+            Authentication authentication) {
+
+        User currentUser = (User) authentication.getPrincipal();
+
+        Vehicle vehicle = vehicleService.addVehicle(request, currentUser);
+
+        return new ResponseEntity<>(
+                vehicleService.convertToResponse(vehicle),
+                HttpStatus.CREATED
+        );
     }
 
     @GetMapping
-    public ResponseEntity<List<Vehicle>> getAllVehicles() {
-        return ResponseEntity.ok(vehicleService.getAllVehicles());
+    public ResponseEntity<List<VehicleResponse>> getAllVehicles() {
+
+        List<VehicleResponse> vehicles = vehicleService.getAllVehicles()
+                .stream()
+                .map(vehicleService::convertToResponse)
+                .toList();
+
+        return ResponseEntity.ok(vehicles);
     }
 
     @GetMapping("/category/{category}")
-    public ResponseEntity<List<Vehicle>> getVehiclesByCategory(@PathVariable VehicleCategory category) {
-        return ResponseEntity.ok(vehicleService.getVehiclesByCategory(category));
+    public ResponseEntity<List<VehicleResponse>> getVehiclesByCategory(
+            @PathVariable VehicleCategory category) {
+
+        List<VehicleResponse> vehicles = vehicleService
+                .getVehiclesByCategory(category)
+                .stream()
+                .map(vehicleService::convertToResponse)
+                .toList();
+
+        return ResponseEntity.ok(vehicles);
     }
 
     @GetMapping("/status/{status}")
-    public ResponseEntity<List<Vehicle>> getVehiclesByStatus(@PathVariable VehicleStatus status) {
-        return ResponseEntity.ok(vehicleService.getVehiclesByStatus(status));
+    public ResponseEntity<List<VehicleResponse>> getVehiclesByStatus(
+            @PathVariable VehicleStatus status) {
+
+        List<VehicleResponse> vehicles = vehicleService
+                .getVehiclesByStatus(status)
+                .stream()
+                .map(vehicleService::convertToResponse)
+                .toList();
+
+        return ResponseEntity.ok(vehicles);
     }
 
     @PutMapping("/{id}/status")
-    public ResponseEntity<Vehicle> updateStatus(@PathVariable Long id, @RequestParam VehicleStatus status) {
-        return ResponseEntity.ok(vehicleService.updateVehicleStatus(id, status));
+    public ResponseEntity<VehicleResponse> updateStatus(
+            @PathVariable Long id,
+            @RequestParam VehicleStatus status,
+            Authentication authentication) {
+
+        User currentUser = (User) authentication.getPrincipal();
+
+        Vehicle vehicle = vehicleService.updateVehicleStatus(
+                id,
+                status,
+                currentUser
+        );
+
+        return ResponseEntity.ok(
+                vehicleService.convertToResponse(vehicle)
+        );
     }
 }

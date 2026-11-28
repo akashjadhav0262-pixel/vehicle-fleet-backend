@@ -68,6 +68,18 @@ public class SecurityConfig {
                                 "/api/v1/vehicles/**"
                         ).permitAll()
 
+                        // Only vendor admins can add vehicles
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/vehicles"
+                        ).hasRole("VENDOR_ADMIN")
+
+                        // Only vendor admins and system admins can update vehicle status
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/vehicles/*/status"
+                        ).hasAnyRole("VENDOR_ADMIN", "SYSTEM_ADMIN")
+
                         // Vendor profile creation
                         .requestMatchers(
                                 HttpMethod.POST,
