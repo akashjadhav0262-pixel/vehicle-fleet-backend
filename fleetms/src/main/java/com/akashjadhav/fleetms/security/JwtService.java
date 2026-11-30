@@ -6,6 +6,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -19,14 +20,27 @@ public class JwtService {
     @Value("${app.jwt.secret}")
     private String secret;
 
+    private static final long TOKEN_EXPIRATION = 86400000;
+
     private SecretKey getSigningKey() {
+
         byte[] keyBytes = Decoders.BASE64.decode(secret);
+
+        if (keyBytes.length < 32) {
+            throw new IllegalArgumentException(
+                    "JWT secret must contain at least 32 decoded bytes"
+            );
+        }
+
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
     public String generateToken(String email) {
+
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + 86400000);
+        Date expiration = new Date(
+                now.getTime() + TOKEN_EXPIRATION
+        );
 
         return Jwts.builder()
                 .setSubject(email)
@@ -45,9 +59,11 @@ public class JwtService {
     }
 
     public boolean isTokenValid(String token, String email) {
+
         String tokenEmail = extractEmail(token);
 
-        return tokenEmail.equals(email)
+        return tokenEmail != null
+                && tokenEmail.equals(email)
                 && extractExpiration(token).after(new Date());
     }
 

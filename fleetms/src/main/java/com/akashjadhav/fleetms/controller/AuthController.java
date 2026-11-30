@@ -5,9 +5,11 @@ import com.akashjadhav.fleetms.dto.ChangePasswordRequest;
 import com.akashjadhav.fleetms.dto.LoginRequest;
 import com.akashjadhav.fleetms.dto.LoginResponse;
 import com.akashjadhav.fleetms.dto.RegisterRequest;
+import com.akashjadhav.fleetms.model.User;
 import com.akashjadhav.fleetms.service.AuthService;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -36,9 +38,18 @@ public class AuthController {
 
     @PostMapping("/change-password")
     public ResponseEntity<String> changePassword(
-            @RequestBody ChangePasswordRequest request) {
+            @RequestBody ChangePasswordRequest request,
+            Authentication authentication) {
 
-        return ResponseEntity.ok(authService.changePassword(request));
+        User authenticatedUser =
+                (User) authentication.getPrincipal();
+
+        return ResponseEntity.ok(
+                authService.changePassword(
+                        request,
+                        authenticatedUser.getEmail()
+                )
+        );
     }
 
     @PostMapping("/forgot-password")

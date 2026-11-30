@@ -5,13 +5,13 @@ import com.akashjadhav.fleetms.dto.ChangePasswordRequest;
 import com.akashjadhav.fleetms.dto.LoginRequest;
 import com.akashjadhav.fleetms.dto.LoginResponse;
 import com.akashjadhav.fleetms.dto.RegisterRequest;
+import com.akashjadhav.fleetms.model.Role;
 import com.akashjadhav.fleetms.model.User;
 import com.akashjadhav.fleetms.repository.UserRepository;
 import com.akashjadhav.fleetms.security.JwtService;
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
-import com.akashjadhav.fleetms.model.Role;
 
 import java.util.UUID;
 
@@ -73,9 +73,11 @@ public class AuthService {
         );
     }
 
-    public String changePassword(ChangePasswordRequest request) {
+    public String changePassword(
+            ChangePasswordRequest request,
+            String authenticatedEmail) {
 
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(authenticatedEmail)
                 .orElseThrow(() ->
                         new RuntimeException("User not found!"));
 
