@@ -6,8 +6,10 @@ import com.akashjadhav.fleetms.model.Booking;
 import com.akashjadhav.fleetms.model.BookingStatus;
 import com.akashjadhav.fleetms.model.User;
 import com.akashjadhav.fleetms.model.Vehicle;
+import com.akashjadhav.fleetms.model.VehicleStatus;
 import com.akashjadhav.fleetms.repository.BookingRepository;
 import com.akashjadhav.fleetms.repository.VehicleRepository;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -29,22 +32,55 @@ public class BookingService {
 
     public Booking createBooking(BookingRequest request, User customer) {
 
-        Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
-                .orElseThrow(() ->
-                        new RuntimeException("Vehicle not found with ID: "
-                                + request.getVehicleId()));
+        if (request == null ||
+                request.getVehicleId() == null ||
+                request.getStartTime() == null ||
+                request.getEndTime() == null) {
+            throw new IllegalArgumentException("Booking details are required.");
+        }
 
-        Duration duration = Duration.between(
-                request.getStartTime(),
-                request.getEndTime()
+        LocalDateTime startTime = request.getStartTime();
+        LocalDateTime endTime = request.getEndTime();
+
+        if (startTime.isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Booking start time cannot be in the past.");
+        }
+
+        if (!endTime.isAfter(startTime)) {
+            throw new IllegalArgumentException("End time must be after start time.");
+        }
+
+        Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
+                .orElseThrow(() -> new RuntimeException(
+                        "Vehicle not found with ID: " + request.getVehicleId()));
+
+        if (vehicle.getStatus() != VehicleStatus.AVAILABLE) {
+            throw new IllegalArgumentException("This vehicle is not currently available.");
+        }
+
+        List<BookingStatus> activeStatuses = List.of(
+                BookingStatus.PENDING,
+                BookingStatus.CONFIRMED
         );
 
+        boolean overlappingBooking = bookingRepository.existsOverlappingBooking(
+                vehicle.getId(),
+                startTime,
+                endTime,
+                activeStatuses
+        );
+
+        if (overlappingBooking) {
+            throw new IllegalArgumentException(
+                    "This vehicle is already booked for the selected time period.");
+        }
+
+        Duration duration = Duration.between(startTime, endTime);
         long hours = duration.toHours();
 
         if (hours <= 0) {
             throw new IllegalArgumentException(
-                    "End time must be after start time."
-            );
+                    "Booking duration must be at least one hour.");
         }
 
         BigDecimal totalPrice;
@@ -70,8 +106,8 @@ public class BookingService {
 
         booking.setCustomer(customer);
         booking.setVehicle(vehicle);
-        booking.setStartTime(request.getStartTime());
-        booking.setEndTime(request.getEndTime());
+        booking.setStartTime(startTime);
+        booking.setEndTime(endTime);
         booking.setTotalPrice(totalPrice);
         booking.setStatus(BookingStatus.PENDING);
 
@@ -88,34 +124,29 @@ public class BookingService {
 
         if (hasRole("VENDOR_ADMIN")) {
             return bookingRepository.findAll().stream()
-                    .filter(booking ->
-                            booking.getVehicle()
-                                    .getVendorProfile()
-                                    .getUser()
-                                    .getId()
-                                    .equals(currentUser.getId()))
+                    .filter(booking -> booking.getVehicle()
+                            .getVendorProfile()
+                            .getUser()
+                            .getId()
+                            .equals(currentUser.getId()))
                     .toList();
         }
 
         throw new AccessDeniedException(
-                "You are not authorized to view all bookings."
-        );
+                "You are not authorized to view all bookings.");
     }
 
     public List<Booking> getBookingsByCustomer(Long customerId) {
         return bookingRepository.findByCustomerId(customerId);
     }
 
-    public Booking updateBookingStatus(
-            Long bookingId,
-            BookingStatus status) {
+    public Booking updateBookingStatus(Long bookingId, BookingStatus status) {
 
         User currentUser = getCurrentUser();
 
         Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() ->
-                        new RuntimeException("Booking not found with ID: "
-                                + bookingId));
+                .orElseThrow(() -> new RuntimeException(
+                        "Booking not found with ID: " + bookingId));
 
         if (hasRole("VENDOR_ADMIN")) {
 
@@ -126,15 +157,13 @@ public class BookingService {
 
             if (!vehicleOwnerId.equals(currentUser.getId())) {
                 throw new AccessDeniedException(
-                        "You cannot update another vendor's booking."
-                );
+                        "You cannot update another vendor's booking.");
             }
 
         } else if (!hasRole("SYSTEM_ADMIN")) {
 
             throw new AccessDeniedException(
-                    "You are not authorized to update booking status."
-            );
+                    "You are not authorized to update booking status.");
         }
 
         booking.setStatus(status);
@@ -147,8 +176,8 @@ public class BookingService {
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
 
-        if (authentication == null
-                || !(authentication.getPrincipal() instanceof User)) {
+        if (authentication == null ||
+                !(authentication.getPrincipal() instanceof User)) {
             throw new AccessDeniedException("User is not authenticated.");
         }
 
@@ -160,9 +189,9 @@ public class BookingService {
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
 
-        return authentication != null
-                && authentication.getAuthorities().stream()
-                .anyMatch(authority ->
-                        authority.getAuthority().equals("ROLE_" + role));
+        return authentication != null &&
+                authentication.getAuthorities().stream()
+                        .anyMatch(authority ->
+                                authority.getAuthority().equals("ROLE_" + role));
     }
 }
