@@ -16,6 +16,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -31,6 +32,7 @@ public class BookingService {
     @Autowired
     private VehicleRepository vehicleRepository;
 
+    @Transactional
     public Booking createBooking(BookingRequest request, User customer) {
 
         if (request == null || request.getVehicleId() == null ||
@@ -53,8 +55,11 @@ public class BookingService {
                 .orElseThrow(() ->
                         new RuntimeException("Vehicle not found with ID: " + request.getVehicleId()));
 
-        if (vehicle.getStatus() != VehicleStatus.AVAILABLE) {
-            throw new IllegalArgumentException("This vehicle is not currently available.");
+        // Vehicles under maintenance cannot be booked.
+        // RENTED vehicles can accept future bookings if dates do not overlap.
+        if (vehicle.getStatus() == VehicleStatus.MAINTENANCE) {
+            throw new IllegalArgumentException(
+                    "This vehicle is currently under maintenance.");
         }
 
         List<BookingStatus> activeStatuses =
@@ -72,7 +77,8 @@ public class BookingService {
         long hours = duration.toHours();
 
         if (hours <= 0) {
-            throw new IllegalArgumentException("Booking duration must be at least one hour.");
+            throw new IllegalArgumentException(
+                    "Booking duration must be at least one hour.");
         }
 
         BigDecimal totalPrice;
@@ -133,6 +139,7 @@ public class BookingService {
         return bookingRepository.findByCustomerId(customerId);
     }
 
+    @Transactional
     public Booking updateBookingStatus(Long bookingId, BookingStatus status) {
 
         User currentUser = getCurrentUser();
@@ -173,6 +180,7 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    @Transactional
     public Booking cancelBooking(Long bookingId, User currentUser) {
 
         Booking booking = bookingRepository.findById(bookingId)
