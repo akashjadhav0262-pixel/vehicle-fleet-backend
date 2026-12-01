@@ -15,6 +15,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import com.akashjadhav.fleetms.exception.BookingConflictException;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -71,7 +72,7 @@ public class BookingService {
         );
 
         if (overlappingBooking) {
-            throw new IllegalArgumentException(
+            throw new BookingConflictException(
                     "This vehicle is already booked for the selected time period.");
         }
 
