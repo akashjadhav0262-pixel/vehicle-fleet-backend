@@ -2,6 +2,7 @@
 package com.akashjadhav.fleetms.service;
 
 import com.akashjadhav.fleetms.dto.BookingRequest;
+import com.akashjadhav.fleetms.exception.BookingConflictException;
 import com.akashjadhav.fleetms.model.Booking;
 import com.akashjadhav.fleetms.model.BookingStatus;
 import com.akashjadhav.fleetms.model.User;
@@ -15,7 +16,6 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import com.akashjadhav.fleetms.exception.BookingConflictException;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -33,10 +33,8 @@ public class BookingService {
 
     public Booking createBooking(BookingRequest request, User customer) {
 
-        if (request == null ||
-                request.getVehicleId() == null ||
-                request.getStartTime() == null ||
-                request.getEndTime() == null) {
+        if (request == null || request.getVehicleId() == null ||
+                request.getStartTime() == null || request.getEndTime() == null) {
             throw new IllegalArgumentException("Booking details are required.");
         }
 
@@ -52,24 +50,18 @@ public class BookingService {
         }
 
         Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
-                .orElseThrow(() -> new RuntimeException(
-                        "Vehicle not found with ID: " + request.getVehicleId()));
+                .orElseThrow(() ->
+                        new RuntimeException("Vehicle not found with ID: " + request.getVehicleId()));
 
         if (vehicle.getStatus() != VehicleStatus.AVAILABLE) {
             throw new IllegalArgumentException("This vehicle is not currently available.");
         }
 
-        List<BookingStatus> activeStatuses = List.of(
-                BookingStatus.PENDING,
-                BookingStatus.CONFIRMED
-        );
+        List<BookingStatus> activeStatuses =
+                List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED);
 
         boolean overlappingBooking = bookingRepository.existsOverlappingBooking(
-                vehicle.getId(),
-                startTime,
-                endTime,
-                activeStatuses
-        );
+                vehicle.getId(), startTime, endTime, activeStatuses);
 
         if (overlappingBooking) {
             throw new BookingConflictException(
@@ -80,8 +72,7 @@ public class BookingService {
         long hours = duration.toHours();
 
         if (hours <= 0) {
-            throw new IllegalArgumentException(
-                    "Booking duration must be at least one hour.");
+            throw new IllegalArgumentException("Booking duration must be at least one hour.");
         }
 
         BigDecimal totalPrice;
@@ -90,17 +81,17 @@ public class BookingService {
             long days = hours / 24;
             long remainingHours = hours % 24;
 
-            BigDecimal dailyCost = vehicle.getDailyRate()
-                    .multiply(BigDecimal.valueOf(days));
+            BigDecimal dailyCost =
+                    vehicle.getDailyRate().multiply(BigDecimal.valueOf(days));
 
-            BigDecimal hourlyCost = vehicle.getHourlyRate()
-                    .multiply(BigDecimal.valueOf(remainingHours));
+            BigDecimal hourlyCost =
+                    vehicle.getHourlyRate().multiply(BigDecimal.valueOf(remainingHours));
 
             totalPrice = dailyCost.add(hourlyCost);
 
         } else {
-            totalPrice = vehicle.getHourlyRate()
-                    .multiply(BigDecimal.valueOf(hours));
+            totalPrice =
+                    vehicle.getHourlyRate().multiply(BigDecimal.valueOf(hours));
         }
 
         Booking booking = new Booking();
@@ -125,11 +116,12 @@ public class BookingService {
 
         if (hasRole("VENDOR_ADMIN")) {
             return bookingRepository.findAll().stream()
-                    .filter(booking -> booking.getVehicle()
-                            .getVendorProfile()
-                            .getUser()
-                            .getId()
-                            .equals(currentUser.getId()))
+                    .filter(booking ->
+                            booking.getVehicle()
+                                    .getVendorProfile()
+                                    .getUser()
+                                    .getId()
+                                    .equals(currentUser.getId()))
                     .toList();
         }
 
@@ -146,30 +138,85 @@ public class BookingService {
         User currentUser = getCurrentUser();
 
         Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Booking not found with ID: " + bookingId));
+                .orElseThrow(() ->
+                        new RuntimeException("Booking not found with ID: " + bookingId));
 
-        if (hasRole("VENDOR_ADMIN")) {
-
-            Long vehicleOwnerId = booking.getVehicle()
-                    .getVendorProfile()
-                    .getUser()
-                    .getId();
-
-            if (!vehicleOwnerId.equals(currentUser.getId())) {
-                throw new AccessDeniedException(
-                        "You cannot update another vendor's booking.");
-            }
-
-        } else if (!hasRole("SYSTEM_ADMIN")) {
-
+        if (!hasRole("VENDOR_ADMIN") && !hasRole("SYSTEM_ADMIN")) {
             throw new AccessDeniedException(
                     "You are not authorized to update booking status.");
+        }
+
+        if (hasRole("VENDOR_ADMIN") && !isOwnVehicleBooking(booking, currentUser)) {
+            throw new AccessDeniedException(
+                    "You cannot update another vendor's booking.");
+        }
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new IllegalArgumentException(
+                    "Only pending bookings can be confirmed or rejected.");
+        }
+
+        if (status != BookingStatus.CONFIRMED &&
+                status != BookingStatus.REJECTED) {
+            throw new IllegalArgumentException(
+                    "Vendors and admins can only confirm or reject pending bookings.");
+        }
+
+        if (status == BookingStatus.CONFIRMED &&
+                booking.getVehicle().getStatus() == VehicleStatus.MAINTENANCE) {
+            throw new IllegalArgumentException(
+                    "A vehicle under maintenance cannot be booked.");
         }
 
         booking.setStatus(status);
 
         return bookingRepository.save(booking);
+    }
+
+    public Booking cancelBooking(Long bookingId, User currentUser) {
+
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() ->
+                        new RuntimeException("Booking not found with ID: " + bookingId));
+
+        boolean isAdmin = hasRole("SYSTEM_ADMIN");
+
+        boolean isCustomer =
+                hasRole("CUSTOMER") &&
+                        booking.getCustomer().getId() == currentUser.getId();
+
+        boolean isVendor =
+                hasRole("VENDOR_ADMIN") &&
+                        isOwnVehicleBooking(booking, currentUser);
+
+        if (!isAdmin && !isCustomer && !isVendor) {
+            throw new AccessDeniedException(
+                    "You are not authorized to cancel this booking.");
+        }
+
+        if (booking.getStatus() != BookingStatus.PENDING &&
+                booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new IllegalArgumentException(
+                    "Only pending or confirmed bookings can be cancelled.");
+        }
+
+        if (!LocalDateTime.now().isBefore(booking.getStartTime())) {
+            throw new IllegalArgumentException(
+                    "A booking cannot be cancelled after its rental period has started.");
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+
+        return bookingRepository.save(booking);
+    }
+
+    private boolean isOwnVehicleBooking(Booking booking, User user) {
+
+        return booking.getVehicle()
+                .getVendorProfile()
+                .getUser()
+                .getId()
+                .equals(user.getId());
     }
 
     private User getCurrentUser() {

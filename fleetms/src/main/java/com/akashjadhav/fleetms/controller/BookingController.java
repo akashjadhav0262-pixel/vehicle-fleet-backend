@@ -35,7 +35,9 @@ public class BookingController {
 
     @GetMapping
     public ResponseEntity<List<Booking>> getAllBookings() {
+
         List<Booking> bookings = bookingService.getAllBookings();
+
         return ResponseEntity.ok(bookings);
     }
 
@@ -60,5 +62,18 @@ public class BookingController {
                 bookingService.updateBookingStatus(id, status);
 
         return ResponseEntity.ok(updatedBooking);
+    }
+
+    @PutMapping("/{id}/cancel")
+    public ResponseEntity<Booking> cancelBooking(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        User currentUser = (User) authentication.getPrincipal();
+
+        Booking cancelledBooking =
+                bookingService.cancelBooking(id, currentUser);
+
+        return ResponseEntity.ok(cancelledBooking);
     }
 }

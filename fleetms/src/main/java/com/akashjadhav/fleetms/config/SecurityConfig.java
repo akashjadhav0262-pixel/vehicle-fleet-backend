@@ -99,6 +99,11 @@ public class SecurityConfig {
                         ).hasAnyRole("VENDOR_ADMIN", "SYSTEM_ADMIN")
 
                         .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/bookings/*/cancel"
+                        ).hasAnyRole("CUSTOMER", "VENDOR_ADMIN", "SYSTEM_ADMIN")
+
+                        .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/vendors/profile"
                         ).hasRole("VENDOR_ADMIN")
