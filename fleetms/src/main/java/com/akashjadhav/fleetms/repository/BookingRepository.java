@@ -32,4 +32,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("endTime") LocalDateTime endTime,
             @Param("statuses") List<BookingStatus> statuses
     );
+
+    List<Booking> findByStatusAndStartTimeLessThanEqualAndEndTimeGreaterThan(
+            BookingStatus status,
+            LocalDateTime startTime,
+            LocalDateTime endTime
+    );
+
+    List<Booking> findByStatusAndEndTimeLessThanEqual(
+            BookingStatus status,
+            LocalDateTime endTime
+    );
 }
