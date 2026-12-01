@@ -32,6 +32,7 @@ public class BookingService {
     @Autowired
     private VehicleRepository vehicleRepository;
 
+    // Create a new booking.
     @Transactional
     public Booking createBooking(BookingRequest request, User customer) {
 
@@ -44,19 +45,20 @@ public class BookingService {
         LocalDateTime endTime = request.getEndTime();
 
         if (startTime.isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("Booking start time cannot be in the past.");
+            throw new IllegalArgumentException(
+                    "Booking start time cannot be in the past.");
         }
 
         if (!endTime.isAfter(startTime)) {
-            throw new IllegalArgumentException("End time must be after start time.");
+            throw new IllegalArgumentException(
+                    "End time must be after start time.");
         }
 
         Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
                 .orElseThrow(() ->
-                        new RuntimeException("Vehicle not found with ID: " + request.getVehicleId()));
+                        new RuntimeException(
+                                "Vehicle not found with ID: " + request.getVehicleId()));
 
-        // Vehicles under maintenance cannot be booked.
-        // RENTED vehicles can accept future bookings if dates do not overlap.
         if (vehicle.getStatus() == VehicleStatus.MAINTENANCE) {
             throw new IllegalArgumentException(
                     "This vehicle is currently under maintenance.");
@@ -84,6 +86,7 @@ public class BookingService {
         BigDecimal totalPrice;
 
         if (hours >= 24) {
+
             long days = hours / 24;
             long remainingHours = hours % 24;
 
@@ -96,6 +99,7 @@ public class BookingService {
             totalPrice = dailyCost.add(hourlyCost);
 
         } else {
+
             totalPrice =
                     vehicle.getHourlyRate().multiply(BigDecimal.valueOf(hours));
         }
@@ -112,6 +116,7 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    // Get all bookings based on user role.
     public List<Booking> getAllBookings() {
 
         User currentUser = getCurrentUser();
@@ -135,10 +140,48 @@ public class BookingService {
                 "You are not authorized to view all bookings.");
     }
 
+    // Get bookings belonging to a specific customer.
     public List<Booking> getBookingsByCustomer(Long customerId) {
         return bookingRepository.findByCustomerId(customerId);
     }
 
+    // Get filtered booking history based on user role.
+    public List<Booking> getFilteredBookings(
+            BookingStatus status,
+            LocalDateTime startDate,
+            LocalDateTime endDate) {
+
+        User currentUser = getCurrentUser();
+
+        if (startDate != null && endDate != null
+                && endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException(
+                    "End date cannot be before start date.");
+        }
+
+        if (hasRole("SYSTEM_ADMIN")) {
+
+            return bookingRepository.findAllBookingsFiltered(
+                    status, startDate, endDate);
+        }
+
+        if (hasRole("VENDOR_ADMIN")) {
+
+            return bookingRepository.findVendorBookingsFiltered(
+                    currentUser.getId(), status, startDate, endDate);
+        }
+
+        if (hasRole("CUSTOMER")) {
+
+            return bookingRepository.findCustomerBookingsFiltered(
+                    currentUser.getId(), status, startDate, endDate);
+        }
+
+        throw new AccessDeniedException(
+                "You are not authorized to view booking history.");
+    }
+
+    // Update booking status.
     @Transactional
     public Booking updateBookingStatus(Long bookingId, BookingStatus status) {
 
@@ -146,14 +189,16 @@ public class BookingService {
 
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() ->
-                        new RuntimeException("Booking not found with ID: " + bookingId));
+                        new RuntimeException(
+                                "Booking not found with ID: " + bookingId));
 
         if (!hasRole("VENDOR_ADMIN") && !hasRole("SYSTEM_ADMIN")) {
             throw new AccessDeniedException(
                     "You are not authorized to update booking status.");
         }
 
-        if (hasRole("VENDOR_ADMIN") && !isOwnVehicleBooking(booking, currentUser)) {
+        if (hasRole("VENDOR_ADMIN") &&
+                !isOwnVehicleBooking(booking, currentUser)) {
             throw new AccessDeniedException(
                     "You cannot update another vendor's booking.");
         }
@@ -180,12 +225,14 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    // Cancel a booking.
     @Transactional
     public Booking cancelBooking(Long bookingId, User currentUser) {
 
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() ->
-                        new RuntimeException("Booking not found with ID: " + bookingId));
+                        new RuntimeException(
+                                "Booking not found with ID: " + bookingId));
 
         boolean isAdmin = hasRole("SYSTEM_ADMIN");
 
@@ -218,6 +265,7 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    // Check whether a booking belongs to the current vendor.
     private boolean isOwnVehicleBooking(Booking booking, User user) {
 
         return booking.getVehicle()
@@ -227,6 +275,7 @@ public class BookingService {
                 .equals(user.getId());
     }
 
+    // Get currently authenticated user.
     private User getCurrentUser() {
 
         Authentication authentication =
@@ -234,12 +283,14 @@ public class BookingService {
 
         if (authentication == null ||
                 !(authentication.getPrincipal() instanceof User)) {
-            throw new AccessDeniedException("User is not authenticated.");
+            throw new AccessDeniedException(
+                    "User is not authenticated.");
         }
 
         return (User) authentication.getPrincipal();
     }
 
+    // Check user role.
     private boolean hasRole(String role) {
 
         Authentication authentication =
